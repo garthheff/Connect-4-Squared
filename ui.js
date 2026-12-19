@@ -2,6 +2,8 @@
   const rules = document.getElementById("rulesDialog")
   document.getElementById("rulesButton").addEventListener("click", () => rules.showModal())
   document.getElementById("closeRules").addEventListener("click", () => rules.close())
+  const settings = document.getElementById("settingsDialog")
+  document.getElementById("settingsButton").onclick = () => settings.showModal()
   const theme = document.getElementById("theme")
   let saved
   try { saved = localStorage.getItem("connect4-theme") } catch {}
@@ -12,33 +14,86 @@
   }
   theme.addEventListener("change", applyTheme)
   applyTheme()
-
-  // Measure the actual wrapped headers, rather than assuming a fixed height.
-  const wrap = document.querySelector(".wrap")
-  const top = document.querySelector(".top")
-  const panel = document.querySelector(".panel")
-  const modal = document.querySelector(".modal")
-  const board = document.getElementById("bigBoard")
-  function fit() {
-    const wrapStyle = getComputedStyle(wrap)
-    const available = Math.max(40, innerHeight - top.getBoundingClientRect().height - parseFloat(wrapStyle.paddingTop) - parseFloat(wrapStyle.paddingBottom) - parseFloat(getComputedStyle(top).marginBottom))
-    const width = Math.min(wrap.clientWidth, available * 49 / 36)
-    panel.style.width = `${width}px`
-    panel.style.height = `${width * 36 / 49}px`
-    panel.classList.toggle("compactLabels", width < 650)
-    if (document.getElementById("overlay").classList.contains("open")) {
-      const styles = getComputedStyle(modal)
-      const header = modal.querySelector(".modalTop")
-      const footer = modal.querySelector(".footerHelp")
-      const height = Math.max(30, innerHeight - 32 - parseFloat(styles.paddingTop) - parseFloat(styles.paddingBottom) - header.getBoundingClientRect().height - parseFloat(getComputedStyle(header).marginBottom) - footer.getBoundingClientRect().height - (getComputedStyle(footer).display === "none" ? 0 : 10) - 4)
-      const boardWidth = Math.min(modal.clientWidth - parseFloat(styles.paddingLeft) - parseFloat(styles.paddingRight), height * 7 / 6)
-      board.style.width = `${boardWidth}px`
-      board.style.height = `${boardWidth * 6 / 7}px`
-    }
+  const colours = [...settings.querySelectorAll('input[type="color"]')]
+  function applyColours() {
+    colours.forEach((input, index) => {
+      document.documentElement.style.setProperty("--p" + (index + 1), input.value)
+      try { localStorage.setItem(input.id, input.value) } catch {}
+    })
+    document.getElementById("colourHint").textContent = colours[0].value === colours[1].value
+      ? "Both players have the same colour. Choose different colours to tell them apart."
+      : "These colours apply on this device."
   }
-  new ResizeObserver(fit).observe(top)
-  new ResizeObserver(fit).observe(modal.querySelector(".modalTop"))
-  new MutationObserver(fit).observe(document.getElementById("overlay"), { attributes: true, attributeFilter: ["class"] })
-  addEventListener("resize", fit)
-  fit()
+  for (const input of colours) {
+    let savedColour
+    try { savedColour = localStorage.getItem(input.id) } catch {}
+    if (/^#[0-9a-f]{6}$/i.test(savedColour)) input.value = savedColour
+    input.addEventListener("input", applyColours)
+  }
+  document.getElementById("restoreColours").onclick = () => {
+    for (const input of colours) input.value = input.defaultValue
+    applyColours()
+  }
+  applyColours()
+
+  const board = document.getElementById("bigBoard")
+  // Allow room for wrapped controls even on a short landscape display.
+  const modal = document.querySelector(".modal")
+  const area = modal.querySelector(".playArea")
+  const header = modal.querySelector(".modalTop")
+  const footer = modal.querySelector(".footerHelp")
+  function fitBoard() {
+    if (!modal.clientWidth) return
+    const css = getComputedStyle(modal)
+    const space = parseFloat(css.maxHeight) - 3 - 2 * parseFloat(css.paddingTop)
+      - header.offsetHeight - footer.offsetHeight - (footer.offsetHeight ? 2 : 1) * parseFloat(css.rowGap)
+    area.style.setProperty("--fit", Math.max(80, space * 7 / 6) + "px")
+  }
+  const sizing = new ResizeObserver(fitBoard)
+  sizing.observe(header)
+  sizing.observe(footer)
+  addEventListener("resize", fitBoard)
+
+  const meta = document.getElementById("meta")
+  function drawWinningStrike(container, selector, winnerClass) {
+    container.querySelector(".winningStrike")?.remove()
+    const cells = Array.from(container.querySelectorAll(selector))
+    if (!cells.some(cell => cell.classList.contains(winnerClass))) return
+    if (!container.clientWidth || !container.clientHeight) return
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg")
+    svg.classList.add("winningStrike")
+    svg.setAttribute("viewBox", `0 0 ${container.clientWidth} ${container.clientHeight}`)
+    svg.setAttribute("aria-hidden", "true")
+    const won = (r, c) => r >= 0 && r < 6 && c >= 0 && c < 7 && cells[r * 7 + c]?.classList.contains(winnerClass)
+    for (let r = 0; r < 6; r++) for (let c = 0; c < 7; c++) {
+      for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
+        if (!won(r, c) || won(r - dr, c - dc)) continue
+        let length = 1
+        while (won(r + dr * length, c + dc * length)) length++
+        if (length < 4) continue
+        const first = cells[r * 7 + c]
+        const last = cells[(r + dr * (length - 1)) * 7 + c + dc * (length - 1)]
+        const line = document.createElementNS("http://www.w3.org/2000/svg", "line")
+        line.setAttribute("x1", first.offsetLeft + first.offsetWidth / 2)
+        line.setAttribute("y1", first.offsetTop + first.offsetHeight / 2)
+        line.setAttribute("x2", last.offsetLeft + last.offsetWidth / 2)
+        line.setAttribute("y2", last.offsetTop + last.offsetHeight / 2)
+        svg.appendChild(line)
+      }
+    }
+    container.appendChild(svg)
+  }
+  function refreshStrikes() {
+    drawWinningStrike(meta, ".tile", "winningTile")
+    drawWinningStrike(board, ".bigCell", "winningCell")
+  }
+  const strikeObserver = new MutationObserver(records => {
+    if (records.some(record => [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === 1 && !node.classList.contains("winningStrike")))) refreshStrikes()
+  })
+  strikeObserver.observe(meta, { childList: true })
+  strikeObserver.observe(board, { childList: true })
+  const strikeResize = new ResizeObserver(refreshStrikes)
+  strikeResize.observe(meta)
+  strikeResize.observe(board)
+  refreshStrikes()
 })()

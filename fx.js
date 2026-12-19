@@ -13,6 +13,8 @@ function createFx(opts) {
   let particles = []
   let running = false
   let burstTimer = null
+  let delayedEffect = null
+  let frame = null
   let endAt = 0
 
   function resize() {
@@ -23,6 +25,9 @@ function createFx(opts) {
   }
 
   function stop() {
+    clearTimeout(delayedEffect)
+    cancelAnimationFrame(frame)
+    banner.classList.remove("victory")
     canvas.classList.remove("show")
     banner.classList.remove("show")
     particles = []
@@ -35,6 +40,7 @@ function createFx(opts) {
 
   function spawnFireworkBurst(x, y) {
     const count = Math.floor(rand(70, 130))
+    const hue = rand(0, 360)
     for (let i = 0; i < count; i++) {
       const ang = rand(0, Math.PI * 2)
       const spd = rand(2.2, 7.2)
@@ -45,7 +51,8 @@ function createFx(opts) {
         vy: Math.sin(ang) * spd,
         life: rand(55, 110),
         r: rand(2, 4.5),
-        kind: "spark"
+        kind: "spark",
+        color: `hsl(${(hue + rand(-40, 40) + 360) % 360}, 100%, ${rand(58, 76)}%)`
       })
     }
   }
@@ -86,7 +93,7 @@ function createFx(opts) {
         ctx.globalAlpha = Math.max(0, Math.min(1, p.life / 110))
         ctx.beginPath()
         ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2)
-        ctx.fillStyle = "rgba(255,255,255,1)"
+        ctx.fillStyle = p.color
         ctx.fill()
         ctx.globalAlpha = 1
       } else {
@@ -114,10 +121,11 @@ function createFx(opts) {
     const now = performance.now()
     if (now >= endAt && particles.length === 0) stop()
 
-    requestAnimationFrame(tick)
+    if (running) frame = requestAnimationFrame(tick)
   }
 
   function showWin(durationMs) {
+    banner.classList.add("victory")
     resize()
     bannerText.textContent = "YOU WIN"
     banner.classList.add("show")
@@ -152,11 +160,12 @@ function createFx(opts) {
       if (particles.length > 4500) particles.splice(0, particles.length - 4500)
     }, 260)
 
-    requestAnimationFrame(tick)
+    frame = requestAnimationFrame(tick)
   }
 
-  function showLose() {
-    bannerText.textContent = "TRY AGAIN"
+  function showLose(message = "TRY AGAIN") {
+    banner.classList.remove("victory")
+    bannerText.textContent = message
     banner.classList.add("show")
 
     panel.classList.add("flipLose")
@@ -166,9 +175,9 @@ function createFx(opts) {
     running = true
     endAt = performance.now() + 5000
 
-    setTimeout(() => {
+    delayedEffect = setTimeout(() => {
       spawnDiscExplosion()
-      requestAnimationFrame(tick)
+      frame = requestAnimationFrame(tick)
     }, 260)
   }
 

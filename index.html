@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Connect 4 of Connect 4</title>
-  <link rel="stylesheet" href="styles.css?v=16">
+  <title>Connect 4²</title>
+  <link rel="stylesheet" href="styles.css?v=27">
 </head>
 <body>
   <canvas id="fxCanvas"></canvas>
@@ -13,78 +13,129 @@
     <div class="resultText" id="resultText">YOU WIN</div>
   </div>
 
-  <div class="wrap">
-    <div class="top">
-      <div class="gameIntro">
-        <div class="brand">CONNECT <span>4²</span></div>
-        <div class="status" id="status">Your turn</div>
-        <div class="sub">
-          Meta grid has gravity. Only bottom row is playable at first.
-          Win a mini board to claim the meta tile and unlock the tile above it.
-          Draw resets the mini board.
-        </div>
-      </div>
-      <div class="controls">
-        <label for="theme">Style</label>
-        <select id="theme"><option value="light">Light</option><option value="dark">Dark</option><option value="colourful">Colourful</option></select>
-        <label for="difficulty">Computer</label>
-        <select id="difficulty">
-          <option value="easy">Easy</option>
-          <option value="medium" selected>Medium</option>
-          <option value="hard">Hard</option>
+  <header class="top">
+    <h1 class="brand" aria-label="Connect 4 squared">
+      <span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      CONNECT <b>4<sup>2</sup></b>
+    </h1>
+    <nav>
+      <label class="timeControl" title="Your time for the whole game">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8.5"/><path d="M10 2h4m-2 3V2m0 6v5l3 2"/></svg>
+        <select id="timeLimit" aria-label="Time per player">
+          <option value="0">Untimed</option>
+          <option value="60">1 min</option>
+          <option value="180">3 min</option>
+          <option value="300">5 min</option>
+          <option value="600">10 min</option>
+          <option value="900">15 min</option>
         </select>
-        <button id="reset">New game</button>
-        <button id="online">Online friend</button>
-        <button id="rulesButton">Rules</button>
-      </div>
-    </div>
-
-    <div class="panel" id="panel">
+      </label>
+      <button id="rulesButton" aria-label="How to play"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.3 9a2.8 2.8 0 1 1 4 2.5Q12 12 12 14m0 3v-.1"/></svg><span>How to play</span></button>
+      <button id="settingsButton" aria-label="Appearance" title="Theme and counter colours"><svg viewBox="0 0 24 24"><path d="M3 6h5m4 0h9M3 18h10m4 0h4M3 12h12m4 0h2"/><circle cx="10" cy="6" r="2"/><circle cx="17" cy="12" r="2"/><circle cx="15" cy="18" r="2"/></svg><span>Appearance</span></button>
+    </nav>
+  </header>
+  <main class="wrap">
+    <section class="panel" id="panel" aria-label="Game board">
+      <div class="axis columns" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span><span>F</span><span>G</span></div>
+      <div class="axis rows" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span></div>
       <div class="meta" id="meta"></div>
-    </div>
-  </div>
+    </section>
+
+    <aside class="console">
+      <div class="turn" role="status">
+        <h2 id="status">Your turn</h2>
+        <p id="hint"></p>
+      </div>
+      <section class="score" aria-label="Boards claimed">
+        <h3>Boards claimed</h3>
+        <div class="side"><i class="piece p1"></i><span id="name1">You</span><span class="clock" id="clock1" role="timer" hidden></span><strong id="score1">0</strong></div>
+        <div class="side"><i class="piece p2"></i><span id="name2">Computer</span><span class="clock" id="clock2" role="timer" hidden></span><strong id="score2">0</strong></div>
+      </section>
+      <div class="controls">
+        <label>Game mode
+          <select id="gameMode"><option value="board" selected>Classic</option><option value="free">Free Choice</option></select>
+        </label>
+        <label id="level">Difficulty
+          <select id="difficulty"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard</option></select>
+        </label>
+        <label id="handicapControl" hidden title="Reduce the computer’s starting time. Changing this starts a new match.">
+          <span>Computer handicap</span>
+          <select id="handicap" aria-label="Computer time handicap">
+            <option value="1">Equal time</option>
+            <option value="2">2×</option>
+            <option value="3">3×</option>
+            <option value="4" selected>4×</option>
+            <option value="6">6×</option>
+          </select>
+        </label>
+      </div>
+      <div class="actions">
+        <button id="reset" class="primary"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.3 8.3 0 1 1 1 7"/></svg>New game</button>
+        <button id="online"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v1M16 5a3 3 0 0 1 0 6m2 3q4 1 4 6"/></svg><span id="onlineLabel">Online friend</span></button>
+      </div>
+    </aside>
+  </main>
+
+  <dialog id="settingsDialog" aria-labelledby="settingsTitle">
+    <h2 id="settingsTitle">Appearance</h2>
+    <label>Theme<select id="theme"><option value="light">Light</option><option value="dark">Dark</option><option value="colourful">Colourful</option></select></label>
+    <label>Player 1 counter<input type="color" id="playerOneColour" value="#ff5265"></label>
+    <label>Player 2 counter<input type="color" id="playerTwoColour" value="#ffca32"></label>
+    <p id="colourHint">These colours apply on this device.</p>
+    <form method="dialog"><button type="button" id="restoreColours">Reset colours</button><button class="primary">Done</button></form>
+  </dialog>
 
   <dialog id="rulesDialog" aria-labelledby="rulesTitle">
     <h2 id="rulesTitle">How to play Connect 4²</h2>
     <p>Win small boards to build a winning line on the big board.</p>
     <ol>
       <li><strong>Choose a playable mini-board.</strong> Only the bottom row of the big board is available at the start.</li>
-      <li><strong>Drop a disc.</strong> Click a column. Your disc falls to the lowest empty slot. Red moves first; Yellow moves second.</li>
+      <li><strong>Drop a disc.</strong> Click a column. Your disc falls to the lowest empty slot. Player 1 starts. Take turns dropping one disc each.</li>
       <li><strong>Claim a mini-board.</strong> Connect four discs of your colour horizontally, vertically, or diagonally. The board becomes your coloured tile and is locked.</li>
       <li><strong>Unlock the board above.</strong> A claimed tile unlocks the mini-board directly above it, whichever player claimed it.</li>
       <li><strong>Win the big board.</strong> Connect four claimed tiles of your colour horizontally, vertically, or diagonally.</li>
     </ol>
     <h3>Switching boards</h3>
-    <p>On each turn you can use any playable mini-board. You do not have to follow your opponent. Close the mini-board to choose another, or select <strong>Previous board</strong> to return to where you last played if it is still available.</p>
+    <p><strong>Classic</strong> starts with Player 1. The opening disc locks in the board until someone claims it. Players take turns choosing and starting the next board, regardless of who won.</p>
+    <p><strong>Free Choice</strong> lets you play on any available board each turn. Close the mini-board to choose another or use <strong>Previous board</strong> to return to your last board if it’s still available.</p>
     <h3>Draws and highlights</h3>
-    <p>A mini-board that fills without a winner resets to empty and stays playable. A white ring marks the latest disc; green outlines show winning lines. Click claimed boards to inspect their winning discs. They cannot receive further moves.</p>
+    <p>A mini-board that fills without a winner resets to empty and stays playable. A white ring marks the latest disc; green outlines show winning lines. Inspect claimed boards until the game ends. If the big board fills without a winning line, the game ends in a draw.</p>
     <h3>Game modes</h3>
-    <p>Choose Easy, Medium, or Hard to play the computer. Changing difficulty starts a fresh game.</p>
-    <p>For two devices, select <strong>Online friend</strong>. The host shares an invite link, the guest returns a reply code, and the host accepts it. The host is Red and controls new games. Keep both pages open. Some networks cannot connect without a relay.</p>
+    <p>Choose Easy, Medium, or Hard to play the computer. Changing mode or difficulty starts a fresh game.</p>
+    <h3>Chess clock</h3>
+    <p>Choose a time beside the clock icon for the entire match. Player 1’s clock starts immediately. Only the player to move spends time, including while choosing boards or viewing menus. Run out of time and you lose. Choose <strong>Untimed</strong> to play without a limit.</p>
+    <p><strong>Computer handicap</strong> divides the computer’s starting time. The default is 4×, so you get 5 minutes and the computer gets 1 minute 15 seconds in a five-minute match. Choose <strong>Equal time</strong> to turn it off. Changing the time or handicap starts a fresh game.</p>
+    <p>Online, both players get equal time. The host sets the limit and keeps time. Moves count when they reach the host. Clocks pause if the connection drops.</p>
+    <p>For two devices, select <strong>Online friend</strong>. The host privately shares an invite link or code, the guest returns a reply code, and the host accepts it. The host is Player 1 and controls new games. Keep both pages open. Some networks cannot connect without a relay.</p>
     <p>Changing themes keeps your game. <strong>New game</strong> clears all boards.</p>
-    <button id="closeRules">Got it — let's play</button>
+    <button id="closeRules" class="primary">Got it</button>
   </dialog>
 
-  <dialog id="connectionDialog">
-    <h2>Play a friend online</h2>
-    <p>Create an invite link and send it to your friend. They open it and send their reply code back. Paste that reply here to connect.</p>
-    <button id="hostOnline">Create invite link (Red)</button>
+  <dialog id="connectionDialog" aria-label="Play a friend online">
+    <div class="modalTop"><h2>Play a friend online</h2><button id="closeConnection">Close</button></div>
+    <p>Send an invite to your friend, then paste their reply here. Keep this page open. Starting an online session clears the current match.</p>
+    <button class="primary" id="hostOnline">Create invite</button>
     <label for="connectionInput">Invite link or reply code</label>
-    <textarea id="connectionInput" rows="4" placeholder="Paste a link or code here"></textarea>
+    <textarea id="connectionInput" rows="2" placeholder="Paste a link or code here" spellcheck="false"></textarea>
     <button id="acceptOnline">Join invite / accept reply</button>
-    <label for="connectionOutput">Send this to your friend</label>
-    <textarea id="connectionOutput" rows="4" readonly></textarea>
-    <button id="copyConnection">Copy</button>
+    <div id="shareCode" hidden>
+      <label for="connectionOutput">Share privately with your friend</label>
+      <textarea id="connectionOutput" rows="2" readonly></textarea>
+      <button id="copyConnection">Copy</button>
+    </div>
     <p id="connectionStatus" role="status">Direct connection: some networks may require a relay, which this mode does not use.</p>
-    <button id="closeConnection">Close</button>
-    <button id="leaveOnline">Leave online game</button>
+    <button id="leaveOnline" hidden>Leave online game</button>
   </dialog>
 
   <div class="overlay" id="overlay" aria-hidden="true">
-    <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal" aria-labelledby="modalTitle" role="dialog" aria-modal="true">
       <div class="modalTop">
         <div>
           <div class="modalTitle" id="modalTitle">Mini board</div>
+          <div class="miniClocks" id="miniClocks" hidden>
+            <span class="clock" id="miniClock1" role="timer"></span>
+            <span class="clock" id="miniClock2" role="timer"></span>
+          </div>
           <div class="turnIndicator" id="turnIndicator" role="status"></div>
           <div class="modalSub" id="modalSub">Choose a column</div>
         </div>
@@ -93,7 +144,7 @@
           <button id="closeOverlay">Close</button>
         </div>
       </div>
-      <div class="bigBoard" id="bigBoard"></div>
+      <div class="playArea"><div class="bigBoard" id="bigBoard"></div></div>
       <div class="boardSwitchBanner" id="boardSwitchBanner" aria-live="polite"></div>
       <div class="miniResult" id="miniResult" aria-live="assertive">
         <div class="miniResultIcon" id="miniResultIcon"></div>
@@ -106,9 +157,10 @@
     </div>
   </div>
 
-  <script src="fx.js?v=8"></script>
-  <script src="online.js?v=1"></script>
-  <script src="game.js?v=15"></script>
-  <script src="ui.js?v=2"></script>
+  <script src="fx.js?v=26"></script>
+  <script src="online.js?v=27"></script>
+  <script src="clock.js?v=26"></script>
+  <script src="game.js?v=27"></script>
+  <script src="ui.js?v=25"></script>
 </body>
 </html>

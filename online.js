@@ -9,6 +9,8 @@ window.onlineGame = (() => {
   const input = document.getElementById("connectionInput")
   const output = document.getElementById("connectionOutput")
   const status = document.getElementById("connectionStatus")
+  const share = document.getElementById("shareCode")
+  const leaveButton = document.getElementById("leaveOnline")
   const report = text => { status.textContent = text }
   const encode = description => btoa(JSON.stringify(description))
   function decode(value) {
@@ -19,23 +21,30 @@ window.onlineGame = (() => {
     return description
   }
   function leave() {
+    if (!active) return
     generation++
     active = false
     if (channel) channel.close()
     if (peer) peer.close()
     channel = peer = null
     output.value = ""
+    share.hidden = leaveButton.hidden = true
     api.onLeave?.()
   }
   function setup(role) {
-    leave()
+    if (active) leave()
     player = role
     active = true
+    leaveButton.hidden = false
+    api.onSetup?.()
     peer = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] })
     const thisPeer = peer
     peer.onconnectionstatechange = () => {
       if (peer !== thisPeer) return
-      if (["failed", "disconnected", "closed"].includes(peer.connectionState)) {
+      if (peer.connectionState === "connected") {
+        if (api.connected) report("Connected. Keep this tab open while you play.")
+        api.onState?.()
+      } else if (["failed", "disconnected", "closed"].includes(peer.connectionState)) {
         report("Connection lost or unavailable. Create a fresh invite to reconnect. Some networks cannot connect without a relay.")
         api.onState?.()
       }
@@ -45,28 +54,45 @@ window.onlineGame = (() => {
   function bind(nextChannel) {
     channel = nextChannel
     channel.onopen = () => {
-      report("Connected! Host is Red; guest is Yellow.")
+      if (channel !== nextChannel) return
+      share.hidden = true
+      input.value = output.value = ""
+      report("Connected! The host is Player 1 and the guest is Player 2.")
       api.onStart?.()
       dialog.close()
     }
-    channel.onclose = () => { report("Disconnected. Start a fresh invite to reconnect."); api.onState?.() }
+    channel.onclose = () => {
+      if (channel !== nextChannel) return
+      report("Disconnected. Start a fresh invite to reconnect.")
+      api.onState?.()
+    }
     channel.onmessage = event => {
+      if (channel !== nextChannel) return
       try {
         if (event.data.length > 1000) return
         const message = JSON.parse(event.data)
         if (message.type === "move") api.onMove?.(message)
-        if (message.type === "reset" && player === 2) api.onReset?.()
+        if (message.type === "reset" && player === 2) api.onReset?.(message)
+        if (message.type === "clock" && player === 2) api.onClock?.(message)
       } catch { report("Received an invalid message.") }
     }
   }
   async function gather(connection) {
-    if (connection.iceGatheringState === "complete") return
-    await new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => { cleanup(); reject(new Error("Connection gathering timed out. Try again.")) }, 20000)
-      const listener = () => { if (connection.iceGatheringState === "complete") { cleanup(); resolve() } }
-      function cleanup() { clearTimeout(timeout); connection.removeEventListener("icegatheringstatechange", listener) }
+    // A blocked STUN request can hang even after local candidates are ready.
+    if (connection.iceGatheringState !== "complete") await new Promise(resolve => {
+      const timeout = setTimeout(finish, 8000)
+      function finish() {
+        clearTimeout(timeout)
+        connection.removeEventListener("icegatheringstatechange", listener)
+        resolve()
+      }
+      function listener() { if (connection.iceGatheringState === "complete") finish() }
       connection.addEventListener("icegatheringstatechange", listener)
     })
+    if (connection === peer && !connection.localDescription.sdp.includes("a=candidate:")) {
+      throw new Error("No network address available. Try another network or browser.")
+    }
+    return connection.iceGatheringState === "complete" ? "" : " Discovery timed out, so this may only work on the same network."
   }
   async function run(action) {
     try {
@@ -78,22 +104,25 @@ window.onlineGame = (() => {
   const api = {
     get active() { return active },
     get player() { return player },
-    get connected() { return channel?.readyState === "open" },
+    get connected() { return channel?.readyState === "open" && !["failed", "disconnected", "closed"].includes(peer?.connectionState) },
     send(message) { if (!api.connected) return false; channel.send(JSON.stringify(message)); return true },
     leave
   }
   document.getElementById("online").onclick = () => dialog.showModal()
   document.getElementById("closeConnection").onclick = () => dialog.close()
-  document.getElementById("leaveOnline").onclick = () => { leave(); report("Returned to computer play."); dialog.close() }
+  leaveButton.onclick = () => { leave(); input.value = ""; report("Returned to computer play."); dialog.close() }
   document.getElementById("hostOnline").onclick = () => run(async () => {
     const connection = setup(1)
     const token = generation
     bind(connection.createDataChannel("connect4"))
     await connection.setLocalDescription(await connection.createOffer())
-    await gather(connection)
+    const note = await gather(connection)
     if (token !== generation) return
-    output.value = location.href.split("#")[0] + "#invite=" + encode(connection.localDescription)
-    report("Send this invite link. Then paste your friend's reply code above.")
+    const local = location.protocol === "file:" || ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)
+    const code = encode(connection.localDescription)
+    output.value = local ? code : location.href.split("#")[0] + "#invite=" + code
+    share.hidden = false
+    report((local ? "Send this code to your friend. They can paste it into Online friend on their own copy of the game." : "Send this invite link. Then paste your friend's reply code above.") + note)
     api.onState?.()
   })
   document.getElementById("acceptOnline").onclick = () => run(async () => {
@@ -105,13 +134,14 @@ window.onlineGame = (() => {
     } else {
       const connection = setup(2)
       const token = generation
-      connection.ondatachannel = event => bind(event.channel)
+      connection.ondatachannel = event => { if (peer === connection) bind(event.channel) }
       await connection.setRemoteDescription(description)
       await connection.setLocalDescription(await connection.createAnswer())
-      await gather(connection)
+      const note = await gather(connection)
       if (token !== generation) return
       output.value = encode(connection.localDescription)
-      report("Send this reply code to the host. Keep this page open.")
+      share.hidden = false
+      report("Send this reply code to the host. Keep this page open." + note)
       api.onState?.()
     }
   })
